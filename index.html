@@ -1,0 +1,54 @@
+<!doctype html><html lang=en><!-- trip-shell --><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=robots content="noindex,nofollow"><meta name=referrer content="no-referrer"><title>South Island 2027</title><link rel=manifest href="manifest.webmanifest"><link rel=apple-touch-icon href="icon-180.png"><link rel=icon href="icon-192.png"><meta name=theme-color content="#0b6f5f">
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f5f7f8;color:#17242b;font:16px/1.5 system-ui,"PingFang HK","Microsoft JhengHei",sans-serif}form{width:min(360px,calc(100vw - 32px));background:#fff;border:1px solid #dde4e7;border-radius:10px;padding:24px}h1{font-size:22px;margin:0 0 4px}p{margin:0 0 14px;color:#5b6b73;font-size:14px}label{font-weight:600;font-size:14px}input{width:100%;font:600 20px/1.4 ui-monospace,monospace;padding:9px 11px;margin:5px 0 12px;border:1px solid #9fb0b7;border-radius:6px}button{width:100%;font:600 16px/1.4 system-ui;padding:10px;border:0;border-radius:6px;background:#0b6f5f;color:#fff}button:disabled{opacity:.6}#m{margin:12px 0 0;min-height:21px;color:#a2321a}iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#f5f7f8}</style></head><body>
+<form id=f><h1>South Island 2027</h1><p>This site is private. Enter the 16-digit code.<br>此網站不公開，請輸入 16 位數字密碼。</p><label for=c>Code 密碼</label><input id=c inputmode=numeric autocomplete=off placeholder="0000 0000 0000 0000" maxlength=24 required><button id=b>Open 開啟</button><p id=m role=status></p></form>
+<script>
+const $=i=>document.getElementById(i),enc=new TextEncoder(),dec=new TextDecoder(),q=new URLSearchParams(location.search),next=/^[\w-]+(\/[\w-]+)?\.html(#[\w-]+)?$/.test(q.get('next')||'')?q.get('next'):'./';
+const idb=(mode,fn)=>new Promise((ok,no)=>{const o=indexedDB.open('trip',1);o.onupgradeneeded=()=>o.result.createObjectStore('k');o.onerror=()=>no(o.error);o.onsuccess=()=>{const d=o.result,r=fn(d.transaction('k',mode).objectStore('k'));r.onsuccess=()=>{ok(r.result);d.close()};r.onerror=()=>{no(r.error);d.close()}}});
+const unseal=(k,u,aad)=>crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12),additionalData:enc.encode(aad)},k,u.slice(12));
+const say=t=>$('m').textContent=t;
+async function open_(code){
+ $('b').disabled=true;say('');
+ try{
+  let r;try{r=await fetch('m.bin',{cache:'no-cache'});if(!r.ok)throw 0}catch{say('No connection. Try again. 無法連線，請重試。');return}
+  const buf=await r.arrayBuffer(),u=new Uint8Array(buf);
+  if(dec.decode(u.slice(0,4))!=='TRP1'){say('No connection. Try again. 無法連線，請重試。');return}
+  const salt=u.slice(4,20),raw=await crypto.subtle.importKey('raw',enc.encode(code),'PBKDF2',false,['deriveKey']);
+  const k=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},raw,{name:'AES-GCM',length:256},false,['decrypt']);
+  let site;try{site=JSON.parse(dec.decode(await unseal(k,u.slice(20),'site')))}catch{say('The code is not correct. 密碼不正確。');return}
+  if(await worker(k,salt,buf)){location.replace(next);return}
+  frame(site,k,next==='./'?'index.html':next);
+ }finally{$('b').disabled=false}
+}
+async function worker(k,salt,buf){
+ try{
+  if(!navigator.serviceWorker)return false;
+  await idb('readwrite',s=>s.put({k,salt},'key'));
+  await navigator.serviceWorker.register('sw.js',{updateViaCache:'none'});
+  const reg=await Promise.race([navigator.serviceWorker.ready,new Promise((_,n)=>setTimeout(n,8000))]);
+  return await new Promise(ok=>{const c=new MessageChannel;c.port1.onmessage=e=>ok(e.data);setTimeout(()=>ok(false),8000);reg.active.postMessage({t:'unlock',data:buf},[c.port2])});
+ }catch{return false}
+}
+// For browsers without service workers, such as some in-app browsers.
+function frame(site,k,at){
+ const F=document.createElement('iframe'),urls={};F.title='South Island 2027';document.body.replaceChildren(F);
+ const blob=async p=>urls[p]||=(async()=>{const f=site.files[p],r=await fetch('d/'+f.b);return URL.createObjectURL(new Blob([await unseal(k,new Uint8Array(await r.arrayBuffer()),p)],{type:f.t}))})();
+ const show=to=>{
+  let[p,h]=to.split('#');if(!site.files[p])p='index.html';const dir=p.includes('/')?p.replace(/[^/]*$/,''):'',abs=x=>new URL(x,'http://x/'+dir).pathname.slice(1);
+  const D=new DOMParser().parseFromString(site.files[p].s,'text/html');
+  D.querySelectorAll('link[rel=stylesheet]').forEach(l=>{const s=D.createElement('style');s.textContent=site.files[abs(l.getAttribute('href'))].s;l.replaceWith(s)});
+  D.querySelectorAll('script[src]').forEach(l=>{const s=D.createElement('script');s.textContent=site.files[abs(l.getAttribute('src'))].s.replace('navigator.onLine','false');l.removeAttribute('src');l.replaceWith(s)});
+  D.querySelectorAll('img').forEach(i=>{i.dataset.p=abs(i.getAttribute('src'));i.removeAttribute('src')});
+  F.onload=()=>{
+   const d=F.contentDocument;F.onload=null;
+   const io=new F.contentWindow.IntersectionObserver(a=>a.forEach(async e=>{if(e.isIntersecting){io.unobserve(e.target);e.target.src=await blob(e.target.dataset.p)}}),{rootMargin:'400px'});d.querySelectorAll('img').forEach(i=>io.observe(i));
+   const jump=i=>{const t=i&&d.getElementById(i);if(t){if(t.tagName==='DETAILS')t.open=true;setTimeout(()=>t.scrollIntoView(),60)}};jump(h);
+   d.addEventListener('click',e=>{const a=e.target.closest('a[href]');if(!a)return;const x=a.getAttribute('href');if(/^tel:/.test(x))return;e.preventDefault();if(/^https?:/.test(x))return void window.open(x,'_blank','noopener');if(x[0]==='#')return jump(x.slice(1));const[y,z]=x.split('#');show(abs(y)+(z?'#'+z:''))});
+  };
+  F.srcdoc='<!doctype html>'+D.documentElement.outerHTML;
+ };
+ show(at);
+}
+$('f').onsubmit=e=>{e.preventDefault();open_($('c').value.replace(/\D/g,''))};
+const h=location.hash.match(/^#k=(\d{16})$/);
+if(h){history.replaceState(null,'',location.pathname+location.search);$('c').value=h[1].replace(/(\d{4})(?=\d)/g,'$1 ');open_(h[1])}
+</script></body></html>
