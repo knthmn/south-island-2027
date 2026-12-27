@@ -5,7 +5,8 @@ const idb=(mode,fn)=>new Promise((ok,no)=>{const o=indexedDB.open('trip',1);o.on
 const same=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
 const head=u=>new TextDecoder().decode(u.slice(0,4))==='TRP1';
 const open_=(u,aad)=>crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12),additionalData:new TextEncoder().encode(aad)},key.k,u.slice(12));
-const parse=async u=>JSON.parse(new TextDecoder().decode(await open_(u.slice(20),'site')));
+const unzip=b=>new Uint8Array(b)[0]===0x1f?new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text():new TextDecoder().decode(b);
+const parse=async u=>JSON.parse(await unzip(await open_(u.slice(20),'site')));
 const tell=async m=>(await clients.matchAll({includeUncontrolled:true})).forEach(c=>c.postMessage(m));
 async function load(){
  if(!key)key=await idb('readonly',s=>s.get('key'));
