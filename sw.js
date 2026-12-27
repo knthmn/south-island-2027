@@ -17,19 +17,21 @@ async function lock(){key=site=null;await idb('readwrite',s=>s.delete('key'));aw
 const blobs=()=>Object.values(site.files).filter(f=>f.b);
 async function sync(){
  await load();if(!key)return;
- const c=await caches.open(CACHE);
+ const c=await caches.open(CACHE);let ok=false;
  try{
   const r=await fetch(BASE+'m.bin',{cache:'no-cache'});
   if(r.ok){const u=new Uint8Array(await r.clone().arrayBuffer());
    if(head(u)){
     if(!same(u.slice(4,20),key.salt))return lock();
     let next;try{next=await parse(u)}catch{}
-    if(next&&next.v!==site?.v){const had=site;await c.put(BASE+'m.bin',r);site=next;if(had)await tell({t:'updated'})}
+    if(next&&next.v!==site?.v){await c.put(BASE+'m.bin',r);site=next}
+    ok=!!next;
    }}
   const s=await fetch(BASE+'index.html?shell',{cache:'no-cache'});if(s.ok&&(await s.clone().text()).includes('trip-shell'))await c.put(BASE+'shell',s);
   for(const f of ['manifest.webmanifest','icon-180.png','icon-192.png'])if(!await c.match(BASE+f)){const r=await fetch(BASE+f);if(r.ok)await c.put(BASE+f,r)}
  }catch{}
  if(!site)return;
+ await tell({t:'checked',ok,built:site.built});
  const all=blobs(),want=new Set(all.map(f=>BASE+'d/'+f.b)),have=new Set((await c.keys()).map(r=>r.url));
  for(const u of have)if(u.startsWith(BASE+'d/')&&!want.has(u))await c.delete(u);
  const todo=[...want].filter(u=>!have.has(u));let done=want.size-todo.length;await tell({t:'progress',done,total:want.size});
